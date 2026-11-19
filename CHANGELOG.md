@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.0] - 2026-11-20
+
+### Added
+- `generator/fraud.py`: labelled account-takeover and card-testing fraud (435 rows), written to a separate `fraud_labels_<batch>.csv`. Only DQ-valid rows are modified; the reconciliation and DQ results are unchanged.
+- `cust_txn_last_1h` velocity feature (feature count 8 → 9; the validation gate is updated to match).
+- `risk/evaluate.py` and pipeline stage 7: ROC-AUC and average precision, recall by fraud type, £ cost of four alerting policies on a held-out final 30 days, an isotonic-calibrated expected-loss rule, and a 10-seed robustness check. Writes `artifacts/risk_eval/report.json` and a chart.
+- `tests/unit/test_fraud_and_eval.py`: 6 tests. Total tests: 71.
+
+### Fixed
+- Transaction country was drawn from about 250 codes against 10 customer countries, so ~99% of payments looked foreign. Genuine payments now use the home country, apart from a 5% travel rate.
+- The feature query now has a fixed row order, so Isolation Forest fits are reproducible for a given seed.
+- Unresolved merge-conflict markers removed from `README.md` and `.gitignore`.
+
+---
+
 ## [1.0.1] - 2026-11-07
 
 ### Fixed

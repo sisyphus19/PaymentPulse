@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paymentpulse"
-version = "1.0.0"
+version = "1.1.0"
 description = "End-to-End Payments Analytics & Data Quality Platform (Tier 1)"
 requires-python = ">=3.11"
 dependencies = [

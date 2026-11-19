@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 from faker import Faker
 
+from paymentpulse.generator.fraud import inject_fraud
 from paymentpulse.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -323,14 +324,18 @@ def generate(
     customers = _generate_customers(cfg, fake)
     merchants = _generate_merchants(cfg, fake)
     transactions = _generate_transactions(cfg, customers, merchants, batch_id, fake)
+    fraud_labels = inject_fraud(transactions, customers, merchants, cfg)
 
     customers_path = raw_dir / f"customers_{batch_id}.csv"
     merchants_path = raw_dir / f"merchants_{batch_id}.csv"
     transactions_path = raw_dir / f"transactions_{batch_id}.csv"
+    # Outcome labels are kept out of the transaction feed (like a later chargeback file).
+    labels_path = raw_dir / f"fraud_labels_{batch_id}.csv"
 
     n_cust = _write_csv(customers, customers_path)
     n_merch = _write_csv(merchants, merchants_path)
     n_txn = _write_csv(transactions, transactions_path)
+    n_fraud = _write_csv(fraud_labels, labels_path)
 
     log.info(
         "Generation complete | customers=%d | merchants=%d | transactions=%d",
@@ -345,6 +350,8 @@ def generate(
         "num_customers": n_cust,
         "num_merchants": n_merch,
         "num_transactions": n_txn,
+        "fraud_labels_path": str(labels_path) if n_fraud else None,
+        "num_fraud_labels": n_fraud,
     }
 
 

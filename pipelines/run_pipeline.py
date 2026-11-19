@@ -37,6 +37,7 @@ from paymentpulse.controls.controls import run_controls
 from paymentpulse.generator.generate import generate
 from paymentpulse.ingestion.ingest import ingest
 from paymentpulse.quality.checks import run_dq_checks
+from paymentpulse.risk.evaluate import evaluate_risk
 from paymentpulse.risk.score import run_risk_scoring
 from paymentpulse.utils.logger import get_logger
 from paymentpulse.warehouse.warehouse import build_warehouse
@@ -128,6 +129,19 @@ def run_pipeline(config_path: str = "config/config.yaml") -> None:
         risk_result["medium_risk"], risk_result["low_risk"],
         time.monotonic() - t0,
     )
+
+    # ── Stage 7: Evaluate risk score against fraud outcomes ──────────────
+    eval_result = None
+    if gen_result.get("fraud_labels_path"):
+        log.info("STAGE 7/7: Evaluating risk score against labelled fraud outcomes")
+        t0 = time.monotonic()
+        eval_result = evaluate_risk(gen_result["fraud_labels_path"], config_path=config_path)
+        pol = eval_result["policies_eval_window"]
+        log.info(
+            "  [OK] Eval window cost | none=£%.0f | high_tier=£%.0f | expected_loss=£%.0f | %.2fs",
+            pol["none"]["total_cost_gbp"], pol["high_tier"]["total_cost_gbp"],
+            pol["expected_loss"]["total_cost_gbp"], time.monotonic() - t0,
+        )
 
     # ── Summary ───────────────────────────────────────────────────────────
     elapsed = time.monotonic() - pipeline_start

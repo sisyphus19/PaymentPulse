@@ -138,11 +138,7 @@ All figures below come from a successful local pipeline run.
 
 ### Automated Testing
 
-<<<<<<< HEAD
-The project includes **65 pytest tests** covering data generation, ingestion, data quality, controls, warehouse processing, risk scoring, and the MLOps drift monitor and validation gate. Linting is enforced with ruff. On every push, CI runs lint and tests, then the end-to-end pipeline, risk-model training, the validation gate, and the PSI drift monitor. CI does not build or run the Docker image.
-=======
-The project includes **52 pytest tests** covering data generation, ingestion, data quality, controls, warehouse processing, and risk scoring. Linting is enforced with ruff, and both run in CI on every push.
->>>>>>> origin/main
+The project includes **71 pytest tests** covering data generation, ingestion, data quality, controls, warehouse processing, risk scoring, fraud injection, the alert-cost evaluation, and the MLOps drift monitor and validation gate. Linting is enforced with ruff. On every push, CI runs lint and tests, then the end-to-end pipeline, risk-model training, the validation gate, and the PSI drift monitor. CI does not build or run the Docker image.
 
 ---
 
@@ -173,7 +169,6 @@ PaymentPulse includes a transaction-level anomaly risk layer built on the curate
 - Generates human-readable risk explanations based on the characteristics driving each score.
 - Persists risk outputs for downstream analysis.
 
-<<<<<<< HEAD
 ### MLOps lifecycle (local)
 
 - `mlops/train.py` fits the Isolation Forest on the Silver features, writes `artifacts/risk_model/model.pkl` and `metadata.json`, and with `--mlflow` logs parameters, metrics and the model to a local MLflow store.
@@ -181,9 +176,55 @@ PaymentPulse includes a transaction-level anomaly risk layer built on the curate
 - `mlops/monitor.py` computes the Population Stability Index (PSI) per numeric feature against a saved reference profile (PSI >= 0.20 is flagged as drift). Comparing a dataset with itself gives PSI 0 by construction; the unit tests prove it flags an injected shift.
 - Details and commands: `mlops/README.md`. The `aws/` folder maps this lifecycle to SageMaker, Lambda and Step Functions as scaffolding only.
 
-=======
->>>>>>> origin/main
-The model is unsupervised and the data is synthetic, so the scores illustrate the approach rather than measure real fraud-detection performance.
+### Fraud outcomes & expected-loss alerting (v1.1)
+
+An unsupervised score with no outcomes can't answer the questions that matter: how many alerts are real, how much fraud gets through, and where to set the threshold. v1.1 adds outcomes and prices each alerting decision in pounds.
+
+**Labelled fraud.** `generator/fraud.py` injects two fraud patterns into the transaction feed and writes their labels to a separate `fraud_labels_<batch>.csv`, the way chargebacks arrive after the fact. The scoring stage never reads that file.
+- **Account takeover (225 payments):** an unusually large online or mobile payment made from abroad in the early hours.
+- **Card testing (210 payments in 25 bursts):** a stolen card probed with tiny payments at one merchant, seconds apart, with 60% declined.
+
+Only rows that already pass every DQ rule are modified, so the reconciliation (75,000 = 72,053 + 2,947) and all DQ results are unchanged. A unit test enforces this.
+
+**Generator fix.** Each payment used to draw a random country from about 250 codes, while customers live in 10. As a result, ~99% of genuine payments looked "foreign" and `country_mismatch` carried almost no signal. Genuine payments are now made in the customer's home country, apart from a 5% travel rate.
+
+**Velocity feature.** `cust_txn_last_1h` counts the customer's payments in the preceding hour. Card testing is invisible to per-transaction features without it.
+
+| (one run, all 72,053 rows) | 8 original features | + velocity |
+|---|---|---|
+| ROC-AUC | 0.78 | **0.93** |
+| Card-testing recall at the HIGH tier (score ≥ 75) | 0% | **35%** |
+
+**Pricing alert policies (`risk/evaluate.py`, pipeline stage 7).** The cost of a policy is the fraud £ it misses plus £15 for each alert reviewed. Anything tuned is fitted on the first 60 days only. Results are reported on the final 30 days, which contain 96 frauds and £451k of fraud loss.
+
+| Evaluation window | Alerts | Recall | Fraud £ stopped | Total cost |
+|---|---|---|---|---|
+| No alerts | 0 | 0% | £0 | £451k |
+| Existing HIGH tier (score ≥ 75) | 1,066 | 58% | £431k | £36.4k |
+| Cost-minimising threshold (tuned on days 1–60) | 1,574 | 65% | £437k | £37.0k |
+| Expected loss: alert if P(fraud) × amount ≥ £15 | 2,304 | 66% | **£448k** | £37.3k |
+
+P(fraud) comes from isotonic calibration of the risk score on days 1–60.
+
+**Isolation Forest is randomised, so each policy was re-run with 10 seeds.**
+
+| | Mean cost | Standard deviation | Account takeovers caught (of 70) |
+|---|---|---|---|
+| HIGH tier | £40.7k | £5.9k | 47.7 |
+| Tuned threshold | £40.1k | £3.9k | 54.4 |
+| Expected loss | £40.7k | £3.6k | 59.5 |
+
+The expected-loss rule beat the HIGH tier in 4 of 10 seeds.
+
+**What this shows**
+- Any sensible alerting policy cuts total cost by about 92%.
+- Beyond that, the hand-set HIGH tier was already close to cost-optimal.
+- The expected-loss rule does not lower average cost. It does catch about 25% more account-takeover fraud, with about 40% less run-to-run variance than the fixed tier.
+- The expected-loss rule ignores card testing (0 of 26 caught), because each probe is worth pennies. The real cost of card testing is the card's later misuse. To catch it, a per-card exposure term would need to be added to the expected loss. That isn't implemented yet.
+
+![policy costs](docs/images/risk_eval.png)
+
+**Limits.** The fraud patterns are synthetic and designed by the author, so these figures show the evaluation method, not real-world detection performance. A supervised model trained on these labels would also learn exactly the patterns that were injected. Isolation Forest is kept as the scorer for that reason.
 
 ---
 
@@ -204,7 +245,7 @@ cd PaymentPulse
 # 2. Install the package with development tools (pytest, ruff)
 pip install -e ".[dev]"
 
-# 3. Run the complete pipeline (Generate -> Ingest -> Warehouse -> DQ -> Controls -> Risk)
+# 3. Run the complete pipeline (Generate -> Ingest -> Warehouse -> DQ -> Controls -> Risk -> Evaluate)
 python pipelines/run_pipeline.py
 
 # 4. Run the automated test suite
@@ -235,11 +276,7 @@ pip install -e ".[aws]"     # boto3, SageMaker
 | **SQL & Dimensional Modeling**   | ANSI SQL star schema (`fact_transactions`, `dim_customer`, `dim_merchant`, etc.) with 10 business analytics queries.                  |
 | **Payments Domain Knowledge**    | Payment lifecycle modeling (INITIATED, SUCCESS, FAILED, PENDING, REVERSED), rail segmentation, and risk metrics.                      |
 | **Data Quality & Governance**    | 14-point DQ framework with PASS/WARN/FAIL scoring, and 7 financial data controls including zero-delta reconciliation.                |
-<<<<<<< HEAD
-| **Testing & SDLC**               | 65 pytest tests, ruff linting, CI on every push, structured UTC logging, and documentation in `docs/`.                                |
-=======
-| **Testing & SDLC**               | 52 pytest tests, ruff linting, CI on every push, structured UTC logging, and documentation in `docs/`.                                |
->>>>>>> origin/main
+| **Testing & SDLC**               | 71 pytest tests, ruff linting, CI on every push, structured UTC logging, and documentation in `docs/`.                                |
 | **Cloud / Target Architecture**  | Documented Snowflake/Databricks/dbt target design, with a clear separation between what runs locally and what is design-only.         |
 
 ---
@@ -251,10 +288,6 @@ pip install -e ".[aws]"     # boto3, SageMaker
 - `docs/data_dictionary.md`: Schema dictionary across Bronze, Silver, and Gold.
 - `docs/data_controls.md`: Governance controls inventory and reconciliation runbook.
 - `docs/architecture.md`: Technical architecture and scalability analysis.
-<<<<<<< HEAD
 - `docs/interview_guide.md`: Q&A on the main architectural and payments-domain decisions.
 - `docs/mlops_aws_architecture.md`: MLOps lifecycle and the AWS target mapping (design only).
 - `docs/snowflake_architecture.md`: Snowflake/dbt target design (not executed).
-=======
-- `docs/design_decisions.md`: Q&A on the main architectural and payments-domain decisions.
->>>>>>> origin/main

@@ -32,13 +32,21 @@ FEATURE_COLS = [
     "merchant_failure_rate",
     "country_mismatch",
     "amount_ratio",
+    "cust_txn_last_1h",
 ]
+
+# The original 8 features (no velocity), kept for the ablation in risk/evaluate.py.
+BASE_FEATURE_COLS = FEATURE_COLS[:8]
 
 
 class AnomalyRiskModel:
     """Isolation Forest anomaly detection calibrated to a 0–100 risk score."""
 
-    def __init__(self, contamination: float = 0.03, random_state: int = 42) -> None:
+    def __init__(
+        self, contamination: float = 0.03, random_state: int = 42,
+        feature_cols: list[str] | None = None,
+    ) -> None:
+        self.feature_cols = feature_cols or FEATURE_COLS
         self.contamination = contamination
         self.random_state = random_state
         self.model = IsolationForest(
@@ -59,7 +67,7 @@ class AnomalyRiskModel:
             DataFrame with 'anomaly_score', 'risk_score' (0-100), and 'risk_tier' (LOW/MEDIUM/HIGH).
         """
         log.info("Fitting Isolation Forest model on %d records...", len(df))
-        x = df[FEATURE_COLS].fillna(0)
+        x = df[self.feature_cols].fillna(0)
 
         self.model.fit(x)
         self.is_fitted = True

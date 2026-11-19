@@ -20,6 +20,22 @@ dq_injection:
   future_timestamp: 0.002        # Timestamp > now
   negative_amount: 0.003         # amount <= 0
 
+# Labelled fraud (written to a separate outcomes file, never read by scoring).
+# Only already-valid rows are modified, so DQ results and reconciliation are unchanged.
+fraud_injection:
+  enabled: true
+  travel_rate: 0.05                # share of genuine payments made abroad
+  account_takeover_rate: 0.003     # share of all rows turned into ATO payments
+  ato_amount_multiplier: [5.0, 15.0]   # x typical amount for the payment method
+  card_testing_bursts: 25          # stolen cards probed with tiny payments
+  card_testing_burst_size: [6, 12] # payments per burst, seconds apart
+  card_testing_fail_rate: 0.6
+
+# Alert economics for the risk-score evaluation (stage 7)
+alerting:
+  review_cost_gbp: 15.0            # analyst cost per alert reviewed
+  calibration_days: 60             # first 60 days calibrate, last 30 evaluate
+
 paths:
   raw_dir: data/raw
   processed_dir: data/processed

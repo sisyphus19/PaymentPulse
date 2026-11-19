@@ -77,7 +77,7 @@ def _metadata(**overrides):
     base = {
         "model_name": "paymentpulse-isolation-forest",
         "model_type": "IsolationForest",
-        "feature_columns": [f"f{i}" for i in range(8)],
+        "feature_columns": [f"f{i}" for i in range(9)],
         "training_rows": 72053,
         "high_risk_rate": 0.045,
     }

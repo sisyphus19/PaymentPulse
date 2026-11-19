@@ -5,6 +5,9 @@ import argparse
 import json
 from pathlib import Path
 
+# 8 behavioural features + 1 velocity feature (cust_txn_last_1h), see risk/model.py.
+EXPECTED_FEATURE_COUNT = 9
+
 
 def validate(metadata_path: str = "artifacts/risk_model/metadata.json") -> None:
     path = Path(metadata_path)
@@ -24,7 +27,7 @@ def validate(metadata_path: str = "artifacts/risk_model/metadata.json") -> None:
         failures.append("insufficient training rows")
     if not 0.005 <= metadata["high_risk_rate"] <= 0.10:
         failures.append("high-risk rate outside operational guardrail [0.5%, 10%]")
-    if len(metadata["feature_columns"]) != 8:
+    if len(metadata["feature_columns"]) != EXPECTED_FEATURE_COUNT:
         failures.append("unexpected feature count")
 
     if failures:

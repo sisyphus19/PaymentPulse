@@ -17,6 +17,8 @@ Engineered features:
   6. is_weekend: Binary flag indicating weekend transaction.
   7. hour_of_day: Intraday hour (0–23).
   8. country_mismatch: 1 if transaction country != customer residence country, else 0.
+  9. cust_txn_last_1h: number of the same customer's payments in the preceding hour
+     (velocity; card-testing bursts are invisible to per-transaction features).
 """
 
 from __future__ import annotations
@@ -72,11 +74,16 @@ def extract_features(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         COALESCE(cs.customer_txn_count, 1) AS customer_txn_count,
         COALESCE(ms.merchant_failure_rate, 0.0) AS merchant_failure_rate,
         CASE WHEN t.country != c.country THEN 1 ELSE 0 END AS country_mismatch,
-        ROUND(t.amount / (COALESCE(cs.customer_avg_amount, t.amount) + 0.01), 2) AS amount_ratio
+        ROUND(t.amount / (COALESCE(cs.customer_avg_amount, t.amount) + 0.01), 2) AS amount_ratio,
+        COUNT(*) OVER (
+            PARTITION BY t.customer_id ORDER BY t.ts
+            RANGE BETWEEN INTERVAL 1 HOUR PRECEDING AND CURRENT ROW
+        ) - 1 AS cust_txn_last_1h
     FROM silver.transactions t
     LEFT JOIN silver.customers c ON t.customer_id = c.customer_id
     LEFT JOIN customer_stats cs ON t.customer_id = cs.customer_id
     LEFT JOIN merchant_stats ms ON t.merchant_id = ms.merchant_id
+    ORDER BY t.transaction_id  -- fixed row order so model fits are reproducible
     """
 
     df = con.execute(query).df()
